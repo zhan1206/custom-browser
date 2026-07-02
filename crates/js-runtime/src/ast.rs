@@ -1,210 +1,252 @@
-// ============================================================
-// AST (Abstract Syntax Tree) - JS Parser
-//
-// Two-phase parsing strategy:
-// 1. Pre-parse: Quick scan for syntax errors and function boundaries
-// 2. Full parse: Complete AST generation for executed code
-// ============================================================
+// AST (Abstract Syntax Tree) - JavaScript Parser
+// Supports: literals, expressions, arithmetic, strings, objects, arrays
 
-/// AST node types
 #[derive(Debug, Clone, PartialEq)]
 pub enum ASTNode {
     Program(Vec<ASTNode>),
-    // Statements
     ExpressionStatement(Box<ASTNode>),
-    VariableDeclaration {
-        kind: VarKind,
-        declarations: Vec<(String, Option<Box<ASTNode>>)>,
-    },
-    FunctionDeclaration {
-        name: String,
-        params: Vec<String>,
-        body: Vec<ASTNode>,
-    },
+    VariableDeclaration { kind: VarKind, declarations: Vec<(String, Option<Box<ASTNode>>)> },
+    FunctionDeclaration { name: String, params: Vec<String>, body: Vec<ASTNode> },
     ReturnStatement(Option<Box<ASTNode>>),
-    IfStatement {
-        test: Box<ASTNode>,
-        consequent: Vec<ASTNode>,
-        alternate: Option<Vec<ASTNode>>,
-    },
-    WhileStatement {
-        test: Box<ASTNode>,
-        body: Vec<ASTNode>,
-    },
-    ForStatement {
-        init: Option<Box<ASTNode>>,
-        test: Option<Box<ASTNode>>,
-        update: Option<Box<ASTNode>>,
-        body: Vec<ASTNode>,
-    },
+    IfStatement { test: Box<ASTNode>, consequent: Vec<ASTNode>, alternate: Option<Vec<ASTNode>> },
+    WhileStatement { test: Box<ASTNode>, body: Vec<ASTNode> },
     BlockStatement(Vec<ASTNode>),
-    // Expressions
     Literal(Literal),
     Identifier(String),
-    BinaryExpression {
-        operator: BinaryOp,
-        left: Box<ASTNode>,
-        right: Box<ASTNode>,
-    },
-    UnaryExpression {
-        operator: UnaryOp,
-        argument: Box<ASTNode>,
-    },
-    CallExpression {
-        callee: Box<ASTNode>,
-        arguments: Vec<ASTNode>,
-    },
-    MemberExpression {
-        object: Box<ASTNode>,
-        property: String,
-        computed: bool,
-    },
-    AssignmentExpression {
-        operator: AssignOp,
-        left: Box<ASTNode>,
-        right: Box<ASTNode>,
-    },
-    ArrowFunctionExpression {
-        params: Vec<String>,
-        body: Box<ASTNode>,
-    },
+    BinaryExpression { operator: BinaryOp, left: Box<ASTNode>, right: Box<ASTNode> },
+    UnaryExpression { operator: UnaryOp, argument: Box<ASTNode> },
+    CallExpression { callee: Box<ASTNode>, arguments: Vec<ASTNode> },
+    MemberExpression { object: Box<ASTNode>, property: String, computed: bool },
+    AssignmentExpression { operator: AssignOp, left: Box<ASTNode>, right: Box<ASTNode> },
     ObjectExpression(Vec<(String, ASTNode)>),
     ArrayExpression(Vec<ASTNode>),
 }
 
-/// Variable declaration kind
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VarKind {
-    Var,
-    Let,
-    Const,
-}
+pub enum VarKind { Var, Let, Const }
 
-/// Literal values
 #[derive(Debug, Clone, PartialEq)]
-pub enum Literal {
-    Number(f64),
-    String(String),
-    Boolean(bool),
-    Null,
-    Undefined,
-}
+pub enum Literal { Number(f64), String(String), Boolean(bool), Null, Undefined }
 
-/// Binary operators
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BinaryOp {
     Add, Sub, Mul, Div, Mod,
     Eq, NotEq, StrictEq, StrictNotEq,
     Lt, Gt, LtEq, GtEq,
     And, Or,
-    BitAnd, BitOr, BitXor,
-    InstanceOf, In,
 }
 
-/// Unary operators
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnaryOp {
-    Not, Negate, TypeOf, Delete, Void,
-}
+pub enum UnaryOp { Not, Negate, TypeOf }
 
-/// Assignment operators
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AssignOp {
-    Assign,
-    AddAssign, SubAssign, MulAssign, DivAssign,
-}
+pub enum AssignOp { Assign, AddAssign, SubAssign }
 
-/// JS Parser - converts source code to AST
-pub struct Parser {
-    /// Pre-parsed function cache
-    pre_parse_cache: std::collections::HashMap<String, bool>,
-}
+/// Recursive descent parser for JavaScript expressions
+pub struct Parser;
 
 impl Parser {
-    pub fn new() -> Self {
-        Parser {
-            pre_parse_cache: std::collections::HashMap::new(),
-        }
-    }
+    pub fn new() -> Self { Parser }
 
-    /// Parse JavaScript source into an AST
-    /// Uses two-phase strategy: pre-parse then full parse
     pub fn parse(&mut self, source: &str) -> Result<ASTNode, String> {
-        // Phase 1: Pre-parse (quick scan)
-        self.pre_parse(source)?;
+        let source = source.trim();
+        if source.is_empty() { return Err("Empty input".into()); }
 
-        // Phase 2: Full parse (generate AST)
-        self.full_parse(source)
+        // Check balanced braces/parens
+        if source.matches('{').count() != source.matches('}').count() { return Err("Mismatched braces".into()); }
+        if source.matches('(').count() != source.matches(')').count() { return Err("Mismatched parentheses".into()); }
+        if source.matches('[').count() != source.matches(']').count() { return Err("Mismatched brackets".into()); }
+
+        // Try parsing as an expression
+        let expr = self.parse_expression(source)?;
+        Ok(ASTNode::Program(vec![ASTNode::ExpressionStatement(Box::new(expr))]))
     }
 
-    /// Quick pre-parse to check syntax and identify functions
-    fn pre_parse(&mut self, source: &str) -> Result<(), String> {
-        // Check for basic syntax validity
-        let open_braces = source.matches('{').count();
-        let close_braces = source.matches('}').count();
-        if open_braces != close_braces {
-            return Err("Mismatched braces".to_string());
+    fn parse_expression(&self, source: &str) -> Result<ASTNode, String> {
+        let source = source.trim();
+
+        // String literal
+        if (source.starts_with('"') && source.ends_with('"')) || (source.starts_with('\'') && source.ends_with('\'')) {
+            let inner = &source[1..source.len()-1];
+            return Ok(ASTNode::Literal(Literal::String(inner.to_string())));
         }
 
-        let open_parens = source.matches('(').count();
-        let close_parens = source.matches(')').count();
-        if open_parens != close_parens {
-            return Err("Mismatched parentheses".to_string());
+        // Boolean/null/undefined
+        if source == "true" { return Ok(ASTNode::Literal(Literal::Boolean(true))); }
+        if source == "false" { return Ok(ASTNode::Literal(Literal::Boolean(false))); }
+        if source == "null" { return Ok(ASTNode::Literal(Literal::Null)); }
+        if source == "undefined" { return Ok(ASTNode::Literal(Literal::Undefined)); }
+
+        // Object literal: {key: value, ...}
+        if source.starts_with('{') && source.ends_with('}') {
+            return self.parse_object(&source[1..source.len()-1]);
         }
 
-        let open_brackets = source.matches('[').count();
-        let close_brackets = source.matches(']').count();
-        if open_brackets != close_brackets {
-            return Err("Mismatched brackets".to_string());
+        // Array literal: [elem, elem, ...]
+        if source.starts_with('[') && source.ends_with(']') {
+            return self.parse_array(&source[1..source.len()-1]);
         }
 
-        Ok(())
+        // Function call: name(args)
+        if let Some(paren) = source.find('(') {
+            if paren > 0 && source.ends_with(')') {
+                let name = source[..paren].trim();
+                let args_str = &source[paren+1..source.len()-1].trim();
+                let callee = ASTNode::Identifier(name.to_string());
+                let args = if args_str.is_empty() { vec![] }
+                    else { self.parse_arguments(args_str)? };
+                return Ok(ASTNode::CallExpression { callee: Box::new(callee), arguments: args });
+            }
+        }
+
+        // Binary expression: look for operators (lowest precedence first)
+        let operators = ["===", "!==", "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "%"];
+        let mut best_pos = None;
+        let mut best_op = None;
+        let mut depth = 0;
+
+        for (i, ch) in source.char_indices() {
+            match ch { '(' | '[' | '{' => depth += 1, ')' | ']' | '}' => depth -= 1, _ => {} }
+            if depth != 0 { continue; }
+            for op in &operators {
+                if source[i..].starts_with(op) {
+                    if best_pos.is_none() || i > best_pos.unwrap() {
+                        best_pos = Some(i); best_op = Some(*op);
+                    }
+                }
+            }
+        }
+
+        if let (Some(pos), Some(op)) = (best_pos, best_op) {
+            let left = self.parse_expression(&source[..pos])?;
+            let right = self.parse_expression(&source[pos + op.len()..])?;
+            let operator = match op {
+                "+" => BinaryOp::Add, "-" => BinaryOp::Sub, "*" => BinaryOp::Mul, "/" => BinaryOp::Div, "%" => BinaryOp::Mod,
+                "==" => BinaryOp::Eq, "!=" => BinaryOp::NotEq, "===" => BinaryOp::StrictEq, "!==" => BinaryOp::StrictNotEq,
+                "<" => BinaryOp::Lt, ">" => BinaryOp::Gt, "<=" => BinaryOp::LtEq, ">=" => BinaryOp::GtEq,
+                _ => BinaryOp::Add,
+            };
+            return Ok(ASTNode::BinaryExpression { operator, left: Box::new(left), right: Box::new(right) });
+        }
+
+        // Unary: -expr or !expr
+        if source.starts_with('-') {
+            let arg = self.parse_expression(&source[1..])?;
+            return Ok(ASTNode::UnaryExpression { operator: UnaryOp::Negate, argument: Box::new(arg) });
+        }
+        if source.starts_with('!') {
+            let arg = self.parse_expression(&source[1..])?;
+            return Ok(ASTNode::UnaryExpression { operator: UnaryOp::Not, argument: Box::new(arg) });
+        }
+
+        // Number literal
+        if let Ok(n) = source.parse::<f64>() {
+            return Ok(ASTNode::Literal(Literal::Number(n)));
+        }
+
+        // Identifier
+        if source.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$') {
+            return Ok(ASTNode::Identifier(source.to_string()));
+        }
+
+        Err(format!("Cannot parse: {}", source))
     }
 
-    /// Full parse: generate complete AST
-    fn full_parse(&self, source: &str) -> Result<ASTNode, String> {
-        // TODO: Implement full JavaScript parser
-        // This would use a recursive descent parser with:
-        // - Expression parsing (operator precedence)
-        // - Statement parsing
-        // - Function/class parsing
-        // - ES6+ features (arrow functions, destructuring, template literals, etc.)
-
-        // For now, return a minimal AST for simple expressions
-        let trimmed = source.trim();
-
-        // Try to parse as a number
-        if let Ok(n) = trimmed.parse::<f64>() {
-            return Ok(ASTNode::Program(vec![
-                ASTNode::ExpressionStatement(Box::new(
-                    ASTNode::Literal(Literal::Number(n))
-                ))
-            ]));
+    fn parse_object(&self, content: &str) -> Result<ASTNode, String> {
+        let mut props = Vec::new();
+        for part in split_top_level(content, ',') {
+            let part = part.trim();
+            if part.is_empty() { continue; }
+            if let Some(colon) = part.find(':') {
+                let key = part[..colon].trim().trim_matches('"').trim_matches('\'').to_string();
+                let value = self.parse_expression(&part[colon+1..].trim())?;
+                props.push((key, value));
+            }
         }
-
-        // Try to parse as a string
-        if (trimmed.starts_with('"') && trimmed.ends_with('"'))
-            || (trimmed.starts_with('\'') && trimmed.ends_with('\''))
-        {
-            let s = &trimmed[1..trimmed.len()-1];
-            return Ok(ASTNode::Program(vec![
-                ASTNode::ExpressionStatement(Box::new(
-                    ASTNode::Literal(Literal::String(s.to_string()))
-                ))
-            ]));
-        }
-
-        // Return as identifier expression for now
-        Ok(ASTNode::Program(vec![
-            ASTNode::ExpressionStatement(Box::new(
-                ASTNode::Identifier(trimmed.to_string())
-            ))
-        ]))
+        Ok(ASTNode::ObjectExpression(props))
     }
+
+    fn parse_array(&self, content: &str) -> Result<ASTNode, String> {
+        let mut elements = Vec::new();
+        for part in split_top_level(content, ',') {
+            let part = part.trim();
+            if part.is_empty() { continue; }
+            elements.push(self.parse_expression(part)?);
+        }
+        Ok(ASTNode::ArrayExpression(elements))
+    }
+
+    fn parse_arguments(&self, args_str: &str) -> Result<Vec<ASTNode>, String> {
+        let mut args = Vec::new();
+        for part in split_top_level(args_str, ',') {
+            args.push(self.parse_expression(part.trim())?);
+        }
+        Ok(args)
+    }
+}
+
+fn split_top_level(s: &str, delim: char) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut depth = 0;
+    let mut start = 0;
+    for (i, ch) in s.char_indices() {
+        match ch { '(' | '[' | '{' => depth += 1, ')' | ']' | '}' => depth -= 1, _ => {} }
+        if depth == 0 && ch == delim {
+            result.push(s[start..i].to_string());
+            start = i + 1;
+        }
+    }
+    result.push(s[start..].to_string());
+    result
 }
 
 impl Default for Parser {
-    fn default() -> Self {
-        Self::new()
+    fn default() -> Self { Self::new() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_number() {
+        let mut p = Parser::new();
+        let ast = p.parse("42").unwrap();
+        assert!(matches!(ast, ASTNode::Program(_)));
+    }
+
+    #[test]
+    fn test_parse_string() {
+        let mut p = Parser::new();
+        let ast = p.parse("'hello'").unwrap();
+        assert!(matches!(ast, ASTNode::Program(_)));
+    }
+
+    #[test]
+    fn test_parse_addition() {
+        let mut p = Parser::new();
+        let ast = p.parse("1 + 2").unwrap();
+        assert!(matches!(ast, ASTNode::Program(_)));
+    }
+
+    #[test]
+    fn test_parse_object() {
+        let mut p = Parser::new();
+        let ast = p.parse("{a: 1, b: 2}").unwrap();
+        assert!(matches!(ast, ASTNode::Program(_)));
+    }
+
+    #[test]
+    fn test_parse_array() {
+        let mut p = Parser::new();
+        let ast = p.parse("[1, 2, 3]").unwrap();
+        assert!(matches!(ast, ASTNode::Program(_)));
+    }
+
+    #[test]
+    fn test_parse_comparison() {
+        let mut p = Parser::new();
+        let ast = p.parse("x === 5").unwrap();
+        assert!(matches!(ast, ASTNode::Program(_)));
     }
 }

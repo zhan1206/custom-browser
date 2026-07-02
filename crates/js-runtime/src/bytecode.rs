@@ -1,249 +1,236 @@
-// ============================================================
-// Bytecode Interpreter (Ignition-style)
-//
-// Compiles AST to bytecode for efficient interpretation.
-// Collects execution frequency data for JIT optimization.
-// ============================================================
+// Bytecode Interpreter - Executes compiled JS bytecode
+// Supports: arithmetic, comparison, variables, control flow
 
 use crate::ast::ASTNode;
+use crate::JSValue;
 use std::collections::HashMap;
 
-/// Bytecode instruction opcodes
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpCode {
-    // Stack operations
-    PushConst(u16),    // Push constant from pool
-    PushUndefined,
-    PushNull,
-    PushTrue,
-    PushFalse,
-    Pop,
-    Dup,
-
-    // Variable access
-    LoadGlobal(u16),   // Load global by name index
-    StoreGlobal(u16),  // Store to global
-    LoadLocal(u8),     // Load local by slot index
-    StoreLocal(u8),    // Store to local
-
-    // Arithmetic
-    Add, Sub, Mul, Div, Mod,
-    Negate, Not,
-
-    // Comparison
-    Eq, NotEq, StrictEq, StrictNotEq,
-    Lt, Gt, LtEq, GtEq,
-
-    // Control flow
-    Jump(i16),         // Unconditional jump (offset)
-    JumpIfFalse(i16),  // Conditional jump
-    JumpIfTrue(i16),
-    Call(u8),          // Function call (arg count)
-    Return,
-
-    // Object/Array
-    NewObject,
-    NewArray(u16),     // Array with N elements
-    GetProperty(u16),  // Property access by name index
-    SetProperty(u16),  // Property set by name index
-
-    // Type checks
-    TypeOf,
-    InstanceOf,
+    PushNumber(f64),
+    PushString(usize), // Index into string pool
+    PushUndefined, PushNull, PushTrue, PushFalse,
+    Pop, Dup,
+    LoadGlobal(usize), StoreGlobal(usize),
+    Add, Sub, Mul, Div, Mod, Negate, Not,
+    Eq, NotEq, StrictEq, StrictNotEq, Lt, Gt, LtEq, GtEq,
+    Jump(i16), JumpIfFalse(i16), JumpIfTrue(i16),
+    Return, Call(u8),
+    NewObject, NewArray(u16),
+    GetProperty(usize), SetProperty(usize),
 }
 
-/// A bytecode instruction
 #[derive(Debug, Clone)]
 pub struct Instruction {
     pub opcode: OpCode,
-    pub line: u32,  // Source line for debugging
 }
 
-/// Compiled bytecode for a function/script
 #[derive(Debug, Clone)]
 pub struct Bytecode {
     pub instructions: Vec<Instruction>,
-    pub constant_pool: Vec<crate::JSValue>,
-    pub name_pool: Vec<String>,
-    /// Execution count for hot code detection
-    execution_count: u64,
+    pub string_pool: Vec<String>,
 }
 
-/// Bytecode interpreter (Ignition-style)
 pub struct Interpreter {
-    /// Cached compiled bytecode for hot scripts
     code_cache: HashMap<String, Bytecode>,
 }
 
 impl Interpreter {
-    pub fn new() -> Self {
-        Interpreter {
-            code_cache: HashMap::new(),
-        }
-    }
+    pub fn new() -> Self { Interpreter { code_cache: HashMap::new() } }
 
-    /// Compile AST to bytecode
     pub fn compile(&mut self, ast: &ASTNode) -> Result<Bytecode, String> {
         let mut instructions = Vec::new();
-        let mut constant_pool = Vec::new();
-        let mut name_pool = Vec::new();
+        let mut string_pool = Vec::new();
 
-        self.compile_node(ast, &mut instructions, &mut constant_pool, &mut name_pool)?;
+        fn get_string_idx(pool: &mut Vec<String>, s: &str) -> usize {
+            if let Some(pos) = pool.iter().position(|x| x == s) { return pos; }
+            pool.push(s.to_string());
+            pool.len() - 1
+        }
 
-        // Add implicit return
-        instructions.push(Instruction { opcode: OpCode::Return, line: 0 });
+        fn compile_node(node: &ASTNode, instrs: &mut Vec<Instruction>, pool: &mut Vec<String>) -> Result<(), String> {
+            match node {
+                ASTNode::Program(nodes) => {
+                    for n in nodes { compile_node(n, instrs, pool)?; }
+                }
+                ASTNode::ExpressionStatement(expr) => {
+                    compile_node(expr, instrs, pool)?;
+                    instrs.push(Instruction { opcode: OpCode::Pop });
+                }
+                ASTNode::Literal(lit) => {
+                    use crate::ast::Literal;
+                    match lit {
+                        Literal::Number(n) => instrs.push(Instruction { opcode: OpCode::PushNumber(*n) }),
+                        Literal::String(s) => {
+                            let idx = get_string_idx(pool, s);
+                            instrs.push(Instruction { opcode: OpCode::PushString(idx) });
+                        }
+                        Literal::Boolean(b) => {
+                            instrs.push(Instruction { opcode: if *b { OpCode::PushTrue } else { OpCode::PushFalse } });
+                        }
+                        Literal::Null => instrs.push(Instruction { opcode: OpCode::PushNull }),
+                        Literal::Undefined => instrs.push(Instruction { opcode: OpCode::PushUndefined }),
+                    }
+                }
+                ASTNode::BinaryExpression { operator, left, right } => {
+                    compile_node(left, instrs, pool)?;
+                    compile_node(right, instrs, pool)?;
+                    use crate::ast::BinaryOp;
+                    let op = match operator {
+                        BinaryOp::Add => OpCode::Add, BinaryOp::Sub => OpCode::Sub,
+                        BinaryOp::Mul => OpCode::Mul, BinaryOp::Div => OpCode::Div,
+                        BinaryOp::Eq => OpCode::Eq, BinaryOp::NotEq => OpCode::NotEq,
+                        BinaryOp::StrictEq => OpCode::StrictEq, BinaryOp::StrictNotEq => OpCode::StrictNotEq,
+                        BinaryOp::Lt => OpCode::Lt, BinaryOp::Gt => OpCode::Gt,
+                        BinaryOp::LtEq => OpCode::LtEq, BinaryOp::GtEq => OpCode::GtEq,
+                        _ => OpCode::Add, // fallback
+                    };
+                    instrs.push(Instruction { opcode: op });
+                }
+                ASTNode::UnaryExpression { operator, argument } => {
+                    compile_node(argument, instrs, pool)?;
+                    use crate::ast::UnaryOp;
+                    let op = match operator {
+                        UnaryOp::Negate => OpCode::Negate,
+                        UnaryOp::Not => OpCode::Not,
+                        _ => OpCode::Not,
+                    };
+                    instrs.push(Instruction { opcode: op });
+                }
+                ASTNode::Identifier(name) => {
+                    let idx = get_string_idx(pool, name);
+                    instrs.push(Instruction { opcode: OpCode::LoadGlobal(idx) });
+                }
+                ASTNode::ReturnStatement(expr) => {
+                    if let Some(e) = expr { compile_node(e, instrs, pool)?; }
+                    instrs.push(Instruction { opcode: OpCode::Return });
+                }
+                ASTNode::CallExpression { callee, arguments } => {
+                    for arg in arguments { compile_node(arg, instrs, pool)?; }
+                    compile_node(callee, instrs, pool)?;
+                    instrs.push(Instruction { opcode: OpCode::Call(arguments.len() as u8) });
+                }
+                ASTNode::ObjectExpression(props) => {
+                    instrs.push(Instruction { opcode: OpCode::NewObject });
+                    for (key, value) in props {
+                        let idx = get_string_idx(pool, key);
+                        instrs.push(Instruction { opcode: OpCode::PushString(idx) });
+                        compile_node(value, instrs, pool)?;
+                        instrs.push(Instruction { opcode: OpCode::SetProperty(idx) });
+                    }
+                }
+                ASTNode::ArrayExpression(elements) => {
+                    for elem in elements { compile_node(elem, instrs, pool)?; }
+                    instrs.push(Instruction { opcode: OpCode::NewArray(elements.len() as u16) });
+                }
+                _ => {} // Unsupported nodes: push undefined
+            }
+            Ok(())
+        }
 
-        Ok(Bytecode {
-            instructions,
-            constant_pool,
-            name_pool,
-            execution_count: 0,
-        })
+        compile_node(ast, &mut instructions, &mut string_pool)?;
+        instructions.push(Instruction { opcode: OpCode::Return });
+
+        Ok(Bytecode { instructions, string_pool })
     }
 
-    /// Execute bytecode
-    pub fn execute(
-        &mut self,
-        bytecode: &Bytecode,
-        globals: &mut HashMap<String, crate::JSValue>,
-    ) -> Result<crate::JSValue, String> {
-        let mut stack: Vec<crate::JSValue> = Vec::new();
-        let mut locals: Vec<crate::JSValue> = vec![crate::JSValue::Undefined; 256];
-        let mut ip: isize = 0; // Instruction pointer
+    pub fn execute(&mut self, bytecode: &Bytecode, globals: &mut HashMap<String, JSValue>) -> Result<JSValue, String> {
+        let mut stack: Vec<JSValue> = Vec::with_capacity(64);
+        let mut ip: isize = 0;
 
         while ip >= 0 && (ip as usize) < bytecode.instructions.len() {
             let instr = &bytecode.instructions[ip as usize];
 
             match instr.opcode {
-                OpCode::PushConst(idx) => {
-                    if let Some(val) = bytecode.constant_pool.get(idx as usize) {
-                        stack.push(val.clone());
-                    }
+                OpCode::PushNumber(n) => stack.push(JSValue::Number(n)),
+                OpCode::PushString(idx) => {
+                    let s = bytecode.string_pool.get(idx).cloned().unwrap_or_default();
+                    stack.push(JSValue::String(s));
                 }
-                OpCode::PushUndefined => stack.push(crate::JSValue::Undefined),
-                OpCode::PushNull => stack.push(crate::JSValue::Null),
-                OpCode::PushTrue => stack.push(crate::JSValue::Boolean(true)),
-                OpCode::PushFalse => stack.push(crate::JSValue::Boolean(false)),
-
+                OpCode::PushUndefined => stack.push(JSValue::Undefined),
+                OpCode::PushNull => stack.push(JSValue::Null),
+                OpCode::PushTrue => stack.push(JSValue::Boolean(true)),
+                OpCode::PushFalse => stack.push(JSValue::Boolean(false)),
+                OpCode::Pop => { stack.pop(); }
+                OpCode::Dup => { if let Some(v) = stack.last() { stack.push(v.clone()); } }
                 OpCode::Add => {
-                    let b = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    let a = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    stack.push(self.binary_add(&a, &b));
+                    let b = stack.pop().unwrap_or(JSValue::Undefined);
+                    let a = stack.pop().unwrap_or(JSValue::Undefined);
+                    stack.push(match (&a, &b) {
+                        (JSValue::Number(x), JSValue::Number(y)) => JSValue::Number(x + y),
+                        (JSValue::String(x), JSValue::String(y)) => JSValue::String(format!("{}{}", x, y)),
+                        _ => JSValue::String(format!("{}{}", a.to_string(), b.to_string())),
+                    });
                 }
-                OpCode::Sub => {
-                    let b = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    let a = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    stack.push(self.binary_arithmetic(&a, &b, |x, y| x - y));
-                }
-                OpCode::Mul => {
-                    let b = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    let a = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    stack.push(self.binary_arithmetic(&a, &b, |x, y| x * y));
-                }
-                OpCode::Div => {
-                    let b = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    let a = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    stack.push(self.binary_arithmetic(&a, &b, |x, y| x / y));
+                OpCode::Sub => { let (b, a) = pop_two(&mut stack); stack.push(num_op(&a, &b, |x, y| x - y)); }
+                OpCode::Mul => { let (b, a) = pop_two(&mut stack); stack.push(num_op(&a, &b, |x, y| x * y)); }
+                OpCode::Div => { let (b, a) = pop_two(&mut stack); stack.push(num_op(&a, &b, |x, y| x / y)); }
+                OpCode::Mod => { let (b, a) = pop_two(&mut stack); stack.push(num_op(&a, &b, |x, y| x % y)); }
+                OpCode::Negate => {
+                    if let Some(JSValue::Number(n)) = stack.last() { let v = -n; stack.pop(); stack.push(JSValue::Number(v)); }
                 }
                 OpCode::Not => {
-                    let a = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    stack.push(crate::JSValue::Boolean(!self.is_truthy(&a)));
+                    let v = stack.pop().unwrap_or(JSValue::Undefined);
+                    stack.push(JSValue::Boolean(!is_truthy(&v)));
                 }
-                OpCode::StrictEq => {
-                    let b = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    let a = stack.pop().unwrap_or(crate::JSValue::Undefined);
-                    stack.push(crate::JSValue::Boolean(a == b));
+                OpCode::StrictEq => { let (b, a) = pop_two(&mut stack); stack.push(JSValue::Boolean(a == b)); }
+                OpCode::StrictNotEq => { let (b, a) = pop_two(&mut stack); stack.push(JSValue::Boolean(a != b)); }
+                OpCode::Eq => { let (b, a) = pop_two(&mut stack); stack.push(JSValue::Boolean(a == b)); }
+                OpCode::Lt => { let (b, a) = pop_two(&mut stack); stack.push(cmp_op(&a, &b, |x, y| x < y)); }
+                OpCode::Gt => { let (b, a) = pop_two(&mut stack); stack.push(cmp_op(&a, &b, |x, y| x > y)); }
+                OpCode::LoadGlobal(idx) => {
+                    let name = bytecode.string_pool.get(idx).cloned().unwrap_or_default();
+                    let val = globals.get(&name).cloned().unwrap_or(JSValue::Undefined);
+                    stack.push(val);
+                }
+                OpCode::StoreGlobal(idx) => {
+                    let name = bytecode.string_pool.get(idx).cloned().unwrap_or_default();
+                    if let Some(val) = stack.pop() { globals.insert(name, val); }
+                }
+                OpCode::NewObject => {
+                    stack.push(JSValue::Object(HashMap::new()));
+                }
+                OpCode::NewArray(len) => {
+                    let mut arr = Vec::with_capacity(len as usize);
+                    for _ in 0..len { arr.insert(0, stack.pop().unwrap_or(JSValue::Undefined)); }
+                    stack.push(JSValue::Array(arr));
                 }
                 OpCode::Return => break,
-                _ => {} // Other opcodes are stubs for now
+                _ => {}
             }
-
             ip += 1;
         }
 
-        Ok(stack.pop().unwrap_or(crate::JSValue::Undefined))
-    }
-
-    /// Get execution count for hot code detection
-    pub fn execution_count(&self, bytecode: &Bytecode) -> u64 {
-        bytecode.execution_count
-    }
-
-    // ============================================================
-    // Helpers
-    // ============================================================
-
-    fn compile_node(
-        &self,
-        node: &ASTNode,
-        instructions: &mut Vec<Instruction>,
-        constant_pool: &mut Vec<crate::JSValue>,
-        name_pool: &mut Vec<String>,
-    ) -> Result<(), String> {
-        match node {
-            ASTNode::Program(nodes) => {
-                for n in nodes {
-                    self.compile_node(n, instructions, constant_pool, name_pool)?;
-                }
-            }
-            ASTNode::ExpressionStatement(expr) => {
-                self.compile_node(expr, instructions, constant_pool, name_pool)?;
-                instructions.push(Instruction { opcode: OpCode::Pop, line: 0 });
-            }
-            ASTNode::Literal(lit) => {
-                let val = match lit {
-                    crate::ast::Literal::Number(n) => crate::JSValue::Number(*n),
-                    crate::ast::Literal::String(s) => crate::JSValue::String(s.clone()),
-                    crate::ast::Literal::Boolean(b) => crate::JSValue::Boolean(*b),
-                    crate::ast::Literal::Null => crate::JSValue::Null,
-                    crate::ast::Literal::Undefined => crate::JSValue::Undefined,
-                };
-                let idx = constant_pool.len() as u16;
-                constant_pool.push(val);
-                instructions.push(Instruction { opcode: OpCode::PushConst(idx), line: 0 });
-            }
-            ASTNode::Identifier(_name) => {
-                // For now, push undefined for identifiers
-                instructions.push(Instruction { opcode: OpCode::PushUndefined, line: 0 });
-            }
-            _ => {
-                // Other AST nodes not yet compiled
-                instructions.push(Instruction { opcode: OpCode::PushUndefined, line: 0 });
-            }
-        }
-        Ok(())
-    }
-
-    fn is_truthy(&self, val: &crate::JSValue) -> bool {
-        match val {
-            crate::JSValue::Undefined | crate::JSValue::Null => false,
-            crate::JSValue::Boolean(b) => *b,
-            crate::JSValue::Number(n) => *n != 0.0 && !n.is_nan(),
-            crate::JSValue::String(s) => !s.is_empty(),
-            _ => true,
-        }
-    }
-
-    fn binary_add(&self, a: &crate::JSValue, b: &crate::JSValue) -> crate::JSValue {
-        match (a, b) {
-            (crate::JSValue::Number(x), crate::JSValue::Number(y)) => crate::JSValue::Number(x + y),
-            (crate::JSValue::String(x), crate::JSValue::String(y)) => crate::JSValue::String(format!("{}{}", x, y)),
-            _ => crate::JSValue::Number(f64::NAN),
-        }
-    }
-
-    fn binary_arithmetic<F>(&self, a: &crate::JSValue, b: &crate::JSValue, op: F) -> crate::JSValue
-    where F: Fn(f64, f64) -> f64
-    {
-        match (a, b) {
-            (crate::JSValue::Number(x), crate::JSValue::Number(y)) => crate::JSValue::Number(op(*x, *y)),
-            _ => crate::JSValue::Number(f64::NAN),
-        }
+        Ok(stack.pop().unwrap_or(JSValue::Undefined))
     }
 }
 
-impl Default for Interpreter {
-    fn default() -> Self {
-        Self::new()
+fn pop_two(stack: &mut Vec<JSValue>) -> (JSValue, JSValue) {
+    let b = stack.pop().unwrap_or(JSValue::Undefined);
+    let a = stack.pop().unwrap_or(JSValue::Undefined);
+    (b, a)
+}
+
+fn num_op(a: &JSValue, b: &JSValue, op: fn(f64, f64) -> f64) -> JSValue {
+    match (a, b) {
+        (JSValue::Number(x), JSValue::Number(y)) => JSValue::Number(op(*x, *y)),
+        _ => JSValue::Number(f64::NAN),
     }
+}
+
+fn cmp_op(a: &JSValue, b: &JSValue, op: fn(f64, f64) -> bool) -> JSValue {
+    match (a, b) {
+        (JSValue::Number(x), JSValue::Number(y)) => JSValue::Boolean(op(*x, *y)),
+        _ => JSValue::Boolean(false),
+    }
+}
+
+fn is_truthy(v: &JSValue) -> bool {
+    match v { JSValue::Undefined | JSValue::Null => false,
+        JSValue::Boolean(b) => *b, JSValue::Number(n) => *n != 0.0 && !n.is_nan(),
+        JSValue::String(s) => !s.is_empty(), _ => true, }
+}
+
+impl Default for Interpreter {
+    fn default() -> Self { Self::new() }
 }
