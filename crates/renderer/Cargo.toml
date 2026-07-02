@@ -1,0 +1,9 @@
+[package]
+name = "renderer"
+version = "0.1.0"
+edition = "2021"
+description = "Custom Browser - Renderer (Placeholder)"
+
+[dependencies]
+layout-engine = { path = "../layout-engine" }
+log = "0.4"

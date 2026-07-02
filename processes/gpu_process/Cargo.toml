@@ -1,0 +1,11 @@
+[package]
+name = "gpu-process"
+version = "0.1.0"
+edition = "2021"
+description = "Custom Browser - GPU Process"
+
+[dependencies]
+renderer = { path = "../../crates/renderer" }
+ipc = { path = "../../crates/ipc" }
+log = "0.4"
+env_logger = "0.11"

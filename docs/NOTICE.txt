@@ -1,0 +1,74 @@
+NOTICE - Custom Browser Third-Party Notices
+==========================================
+
+This product includes software developed by third parties.
+The following copyright notices and license terms apply:
+
+---
+Component: Rust Standard Library
+Version: 1.78+
+License: MIT / Apache 2.0
+Copyright: The Rust Project Developers
+Homepage: https://www.rust-lang.org/
+
+---
+Component: Qt 6
+Version: 6.6 LTS
+License: LGPL v3
+Copyright: The Qt Company Ltd.
+Homepage: https://www.qt.io/
+Note: Custom Browser dynamically links to Qt. Object files for re-linking
+are available upon request as required by LGPL v3 Section 6.
+
+---
+Component: SQLite
+Version: 3.45
+License: Public Domain
+Copyright: D. Richard Hipp
+Homepage: https://www.sqlite.org/
+
+---
+Component: rustls
+Version: 0.22
+License: Apache 2.0 / MIT / ISC
+Copyright: rustls contributors
+Homepage: https://github.com/rustls/rustls
+
+---
+Component: serde / serde_json
+Version: 1.0
+License: MIT / Apache 2.0
+Copyright: David Tolnay
+Homepage: https://serde.rs/
+
+---
+Component: log / env_logger
+Version: 0.4 / 0.11
+License: MIT / Apache 2.0
+Copyright: The Rust Project Developers
+
+---
+Component: thiserror
+Version: 1.0
+License: MIT / Apache 2.0
+Copyright: David Tolnay
+
+---
+Component: once_cell
+Version: 1.19
+License: MIT / Apache 2.0
+Copyright: Aleksey Kladov
+
+---
+Component: cbindgen
+Version: 0.27
+License: MPL 2.0
+Copyright: Mozilla Foundation
+
+---
+
+For full license texts, see the LICENSE files distributed with each component,
+or visit the respective project homepages.
+
+Custom Browser itself is licensed under the MIT License.
+See the LICENSE file in the root of the source distribution.

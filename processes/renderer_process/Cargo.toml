@@ -1,0 +1,17 @@
+[package]
+name = "renderer-process"
+version = "0.1.0"
+edition = "2021"
+description = "Custom Browser - Renderer Process"
+
+[dependencies]
+browser-engine = { path = "../../crates/browser-engine" }
+html-parser = { path = "../../crates/html-parser" }
+css-parser = { path = "../../crates/css-parser" }
+layout-engine = { path = "../../crates/layout-engine" }
+renderer = { path = "../../crates/renderer" }
+js-runtime = { path = "../../crates/js-runtime" }
+ipc = { path = "../../crates/ipc" }
+netstack = { path = "../../crates/netstack" }
+log = "0.4"
+env_logger = "0.11"

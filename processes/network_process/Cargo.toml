@@ -1,0 +1,12 @@
+[package]
+name = "network-process"
+version = "0.1.0"
+edition = "2021"
+description = "Custom Browser - Network Service Process"
+
+[dependencies]
+netstack = { path = "../../crates/netstack" }
+ipc = { path = "../../crates/ipc" }
+storage = { path = "../../crates/storage" }
+log = "0.4"
+env_logger = "0.11"

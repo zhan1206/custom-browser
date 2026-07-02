@@ -1,0 +1,10 @@
+[package]
+name = "layout-engine"
+version = "0.1.0"
+edition = "2021"
+description = "Custom Browser - Layout Engine (Placeholder)"
+
+[dependencies]
+html-parser = { path = "../html-parser" }
+css-parser = { path = "../css-parser" }
+log = "0.4"

@@ -1,0 +1,140 @@
+/* Custom Browser - Qt Style Sheet */
+
+/* Main Window */
+QMainWindow {
+    background-color: #fafafa;
+}
+
+/* Toolbar */
+QToolBar {
+    background: #f5f5f5;
+    border-bottom: 1px solid #ddd;
+    padding: 4px;
+    spacing: 4px;
+}
+
+QToolBar QToolButton {
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 16px;
+    min-width: 32px;
+}
+
+QToolBar QToolButton:hover {
+    background: #e0e0e0;
+    border-color: #ccc;
+}
+
+QToolBar QToolButton:pressed {
+    background: #d0d0d0;
+}
+
+QToolBar QToolButton:disabled {
+    color: #bbb;
+}
+
+/* Address Bar */
+QLineEdit {
+    padding: 6px 12px;
+    border: 1px solid #ccc;
+    border-radius: 16px;
+    background: #ffffff;
+    font-size: 14px;
+    selection-background-color: #4A90D9;
+}
+
+QLineEdit:focus {
+    border-color: #4A90D9;
+}
+
+/* Tab Widget */
+QTabWidget::pane {
+    border: 1px solid #ddd;
+    border-top: none;
+    background: white;
+}
+
+QTabBar::tab {
+    padding: 8px 16px;
+    border: 1px solid #ddd;
+    border-bottom: none;
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    background: #f0f0f0;
+    min-width: 120px;
+    max-width: 200px;
+}
+
+QTabBar::tab:selected {
+    background: white;
+    border-bottom: 2px solid #4A90D9;
+}
+
+QTabBar::tab:hover:!selected {
+    background: #e8e8e8;
+}
+
+QTabBar::close-button {
+    subcontrol-position: right;
+    subcontrol-origin: padding;
+    margin-right: 4px;
+}
+
+/* Status Bar */
+QStatusBar {
+    background: #f5f5f5;
+    border-top: 1px solid #ddd;
+    padding: 2px 8px;
+    font-size: 12px;
+    color: #666;
+}
+
+/* Scroll Area */
+QScrollArea {
+    border: none;
+    background: white;
+}
+
+/* Menu Bar */
+QMenuBar {
+    background: #f5f5f5;
+    border-bottom: 1px solid #ddd;
+    padding: 2px;
+}
+
+QMenuBar::item {
+    padding: 4px 12px;
+    border-radius: 4px;
+}
+
+QMenuBar::item:selected {
+    background: #e0e0e0;
+}
+
+QMenu {
+    background: white;
+    border: 1px solid #ddd;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 6px 32px 6px 16px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background: #4A90D9;
+    color: white;
+}
+
+QMenu::separator {
+    height: 1px;
+    background: #ddd;
+    margin: 4px 8px;
+}
+
+/* Dialog */
+QDialog {
+    background: white;
+}

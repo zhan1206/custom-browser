@@ -1,0 +1,64 @@
+# Build artifacts
+build/
+target/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.dylib
+*.a
+*.lib
+*.pdb
+*.ilk
+*.exp
+
+# IDE files
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Qt generated files
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+*.pro.user
+Makefile
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+
+# Rust
+**/*.rs.bk
+.cargo/
+
+# Package directories
+node_modules/
+vendor/
+dist/
+package/
+release/
+
+# OS files
+Desktop.ini
+$RECYCLE.BIN/
+
+# Environment
+.env
+.env.local
+
+# Logs
+*.log
+logs/
+
+# Browser user data (test)
+browser_data/
+test_cache/
+
+# CodeBuddy workspace data (NOT part of the project)
+.codebuddy/

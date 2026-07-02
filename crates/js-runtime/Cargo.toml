@@ -1,0 +1,9 @@
+[package]
+name = "js-runtime"
+version = "0.1.0"
+edition = "2021"
+description = "Custom Browser - JavaScript Runtime (Placeholder)"
+
+[dependencies]
+html-parser = { path = "../html-parser" }
+log = "0.4"
