@@ -38,19 +38,10 @@ impl EncryptionKey {
             }
         }
         
-        // Generate new random key
-        use std::time::{SystemTime, UNIX_EPOCH};
-        let seed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        
-        // Simple key derivation (in production, use proper CSPRNG)
-        for i in 0..32 {
-            self.key[i] = ((seed >> (i * 8)) & 0xFF) as u8;
-            // XOR with process ID for additional entropy
-            self.key[i] ^= (std::process::id() >> (i % 16)) as u8;
-        }
+        // Generate cryptographically secure random key
+        use rand::RngCore;
+        let mut rng = rand::rngs::OsRng;
+        rng.fill_bytes(&mut self.key);
         
         // Save key
         std::fs::create_dir_all(data_dir)
@@ -71,20 +62,46 @@ impl EncryptionKey {
         Ok(())
     }
 
-    /// Encrypt data (simple XOR cipher for demonstration; use AES-GCM in production)
+    /// Encrypt data using AES-256-GCM (authenticated encryption)
     pub fn encrypt(&self, data: &[u8]) -> Vec<u8> {
-        if !self.initialized {
-            return data.to_vec();
+        if !self.initialized { return data.to_vec(); }
+
+        use aes_gcm::{Aes256Gcm, KeyInit, aead::Aead};
+        use rand::RngCore;
+
+        let cipher = Aes256Gcm::new_from_slice(&self.key)
+            .expect("AES-256-GCM key must be 32 bytes");
+        let mut nonce_bytes = [0u8; 12];
+        rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
+        let nonce = aes_gcm::Nonce::from_slice(&nonce_bytes);
+
+        match cipher.encrypt(nonce, data) {
+            Ok(ciphertext) => {
+                // Prepend nonce to ciphertext: [12 bytes nonce][ciphertext + auth tag]
+                let mut result = Vec::with_capacity(12 + ciphertext.len());
+                result.extend_from_slice(&nonce_bytes);
+                result.extend_from_slice(&ciphertext);
+                result
+            }
+            Err(_) => data.to_vec(), // Fallback: return plaintext on error
         }
-        data.iter().enumerate()
-            .map(|(i, b)| b ^ self.key[i % 32])
-            .collect()
     }
 
-    /// Decrypt data
+    /// Decrypt data using AES-256-GCM
     pub fn decrypt(&self, data: &[u8]) -> Vec<u8> {
-        // XOR is symmetric
-        self.encrypt(data)
+        if !self.initialized || data.len() < 12 { return data.to_vec(); }
+
+        use aes_gcm::{Aes256Gcm, KeyInit, aead::Aead};
+
+        let (nonce_bytes, ciphertext) = data.split_at(12);
+        let cipher = Aes256Gcm::new_from_slice(&self.key)
+            .expect("AES-256-GCM key must be 32 bytes");
+        let nonce = aes_gcm::Nonce::from_slice(nonce_bytes);
+
+        match cipher.decrypt(nonce, ciphertext) {
+            Ok(plaintext) => plaintext,
+            Err(_) => data.to_vec(), // Fallback: return as-is on decryption failure
+        }
     }
 }
 

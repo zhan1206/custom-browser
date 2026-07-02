@@ -62,3 +62,11 @@ test_cache/
 
 # CodeBuddy workspace data (NOT part of the project)
 .codebuddy/
+
+# Auto-generated CI files (remove if you want CI)
+.github/workflows/
+
+# Unused module files (legacy, not in lib.rs)
+crates/browser-engine/src/ai.rs
+crates/browser-engine/src/enhancements.rs
+processes/devtools_process/
