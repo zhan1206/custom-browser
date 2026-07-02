@@ -9,7 +9,6 @@ pub mod dom_bindings;
 pub mod console;
 pub mod ast;
 pub mod bytecode;
-pub mod gc;
 
 use std::collections::HashMap;
 
